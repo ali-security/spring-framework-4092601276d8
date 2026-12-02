@@ -1,5 +1,5 @@
 /*
- * Copyright 2002-2020 the original author or authors.
+ * Copyright 2002-2024 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
@@ -426,6 +427,31 @@ class MimeTypeTests {
 		assertThat(m1).isEqualTo(m2);
 		assertThat(m1.compareTo(m2)).isEqualTo(0);
 		assertThat(m2.compareTo(m1)).isEqualTo(0);
+	}
+
+	@Test  // gh-33150
+	void caseConversionIsLocaleIndependent() {
+		Locale oldLocale = Locale.getDefault();
+		// In the Turkish locale, "I".toLowerCase() yields the dotless "ı" rather than "i".
+		Locale.setDefault(new Locale("tr", ""));
+		try {
+			MimeType mimeType = new MimeType("IMAGE", "GIF", singletonMap("ID", "1"));
+
+			assertThat(mimeType.getType()).isEqualTo("image");
+			assertThat(mimeType.getSubtype()).isEqualTo("gif");
+
+			// Parameter names are held in a case-insensitive map whose key conversion
+			// must be locale-independent as well.
+			assertThat(mimeType.getParameter("id")).isEqualTo("1");
+			assertThat(mimeType.getParameter("ID")).isEqualTo("1");
+
+			assertThat(mimeType).isEqualTo(MimeType.valueOf("image/gif;id=1"));
+			assertThat(MimeType.valueOf("IMAGE/GIF")).isEqualTo(MimeType.valueOf("image/gif"));
+			assertThat(MimeType.valueOf("IMAGE/*").includes(MimeType.valueOf("image/gif"))).isTrue();
+		}
+		finally {
+			Locale.setDefault(oldLocale);
+		}
 	}
 
 	@Test  // gh-26127
